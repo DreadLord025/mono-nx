@@ -206,7 +206,7 @@ static int handle_ini_line(void *user, const char *section, const char *name, co
 
     if (MATCH("mono", "runtime_logging"))
         pconfig->mono_runtime_logging = (strcmp(value, "true") == 0);
-    if (MATCH("mono", "logging"))
+    else if (MATCH("mono", "logging"))
         pconfig->mononx_logging = (strcmp(value, "true") == 0);
     else if (MATCH("mono", "icu"))
         pconfig->icudata_path = inf_dup_unquote(value);
@@ -217,7 +217,7 @@ static int handle_ini_line(void *user, const char *section, const char *name, co
     else if (MATCH("mono", "default_assembly"))
         pconfig->default_assembly = inf_dup_unquote(value);
     else if (MATCH("mono", "enable_debug_server"))
-        pconfig->enable_debug_server = inf_dup_unquote(value);
+        pconfig->enable_debug_server = (strcmp(value, "true") == 0);
     else if (MATCH("nx", "svc_io_redirect"))
         pconfig->svc_io_redirect = (strcmp(value, "true") == 0);
     else if (MATCH("nx", "udp_io_redirect"))
