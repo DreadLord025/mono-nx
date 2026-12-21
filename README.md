@@ -31,9 +31,31 @@ separate commit, so any subset can be cherry-picked or proposed upstream.
 | Debug output | `native/shared/io_util.c` | `io_debugf` no longer truncates at 512 bytes: messages that do not fit are formatted into a heap buffer and freed after printing. | Mono exception stack traces routinely exceed 512 bytes. |
 | Dated log files | `native/shared/log_path.c`, `log_path.h`, `core.c` | `file_io_redirect` may contain `strftime` specifiers (e.g. `/mono/logs/mono-%Y%m%d-%H%M%S.log`). They are expanded once at start-up; a `-2`, `-3`, ... suffix is added if the same-second file already exists. A path without `%` keeps the old append behaviour. | Per-run launcher logs without external rotation. newlib's `strftime` only supports numeric specifiers, not `%F`/`%T`. |
 | INI fixes | `native/shared/core.c` | `enable_debug_server` is parsed as a bool (`strcmp(value, "true") == 0`); `runtime_logging` is joined to the `else if` chain. | Upstream assigned the string pointer of `enable_debug_server` to a `bool` (any value, even `false`, enabled the debug server and leaked the string), and `runtime_logging` fell through to the unknown-key error path. |
-| Release build | `build_mono.sh`, `gather_sdk.sh`, `copy_sd_files.sh`, `native/interpreter/Makefile`, `native/aot/Makefile`, `native/aot/build_aot.sh`, `.github/workflows/build.yml` | `CONFIGURATION=Debug` (default) or `CONFIGURATION=Release` is passed to every `build.sh` invocation (`-c`) and selects the matching `artifacts/.../Debug` or `.../Release` inputs everywhere. Release SDK/demo files are staged with a `-release` suffix (`sdk_build-release/`, `mono-nx-sdk-linux-x64-release.zip`) so both configurations can coexist. The workflow has a `configuration` input. | Build the runtime, BCL/framework, ILLink and the host AOT compiler in Release (NDEBUG, optimized managed IL, smaller framework DLLs) without editing paths by hand. |
-| Runtime patches | `patches/runtime/0001-release-build-sockets-console.patch`, `0002-mono-log-libnx-strftime-portable.patch` | Applied automatically by `build_mono.sh` (0001 when `CONFIGURATION=Release`, 0002 always; idempotent). | 0001 (from JohnUzoka/terrabuilder-nx): `System.Net.Sockets` only references `System.Console` in Debug, so `SocketAsyncEngine.Libnx.cs` must guard its logging with `#if DEBUG` or Release builds fail. 0002: `mono-log-libnx.c` used `%F %T`, which newlib's `strftime` prints literally. |
+| Release build + LLVM | `build_mono.sh`, `gather_sdk.sh`, `copy_sd_files.sh`, `native/interpreter/Makefile`, `native/aot/Makefile`, `native/aot/build_aot.sh`, `.github/workflows/build.yml`, `Dockerfile` | `CONFIGURATION=Debug` (default) or `CONFIGURATION=Release` is passed to every `build.sh` invocation (`-c`) and selects the matching `artifacts/.../Debug` or `.../Release` inputs everywhere. Release SDK/demo files are staged with a `-release` suffix (`sdk_build-release/`, `mono-nx-sdk-linux-x64-release.zip`) so both configurations can coexist. `LLVM=1` builds the host `mono-aot-cross` with LLVM 19 (`MonoAOTEnableLLVM=true`, `Compiler=clang-19`); `gather_sdk.sh` then stages `opt`, `llc`, `libc++.so.1`, `libc++abi.so.1` next to it and checks `LLVM: yes` in `mono-aot-cross --version`. The workflow has `configuration` and `llvm` inputs; the Dockerfile installs `clang-19`, `lld-19`, `llvm` (`llvm-ar`). | Build the runtime, BCL/framework, ILLink and the host AOT compiler in Release (NDEBUG, optimized managed IL, smaller framework DLLs) and optionally with LLVM AOT support, without editing paths by hand. |
+| Runtime patches | `patches/runtime/0001..0004` | Applied automatically by `build_mono.sh` (0001 when `CONFIGURATION=Release`, 0002–0004 always; idempotent, skipped when already applied or already committed in the checkout, as on `libnx-v9.0.23`). | 0001 (`terrabuilder-nx`): `System.Net.Sockets` only references `System.Console` in Debug, so `SocketAsyncEngine.Libnx.cs` must guard its logging with `#if DEBUG` or Release builds fail. 0002: `mono-log-libnx.c` used `%F %T`, which newlib's `strftime` prints literally. 0003 (`terrabuilder-nx` coop managed allocator): disable `MANAGED_ALLOCATOR_CAN_USE_CRITICAL_REGION` under cooperative suspend and emit a store-store barrier (`dmb ishst`) in the LLVM managed-alloc wrapper. 0004 (`terrabuilder-nx` AOT ALC resolve): resolve module assembly references in the ALC that loaded the assembly, not the ambient ALC. |
 | Docs | `README.md`, `notes/*` | Fork README, `notes/build.md`, `notes/launcher.md`, refreshed `notes/aot.md`, `notes/interpreter.md`, `notes/testing.md`, config comments. | Document the fork changes, the launcher/SDK architecture and the current build flow; the upstream README and AOT notes were out of date. |
+
+### Release SDK `sdk-release-v9023`
+
+A prebuilt **Release + LLVM** SDK made from this fork is attached to the GitHub release
+[`DreadLord025/mono-nx` `sdk-release-v9023`](https://github.com/DreadLord025/mono-nx/releases/tag/sdk-release-v9023):
+
+- Assets: `mono-nx-sdk-linux-x64-release.zip` (119,094,436 B, SHA-256
+  `e195962ae57bb8e2f69b272b33805430e3a9b691d1f56948681d1ef60553ca26`), `SHA256SUMS`, and
+  `mono-nx-sdk-linux-x64-release.files.sha256` (per-file manifest, 492 files).
+- Source: [`DreadLord025/dotnet_runtime`](https://github.com/DreadLord025/dotnet_runtime) branch
+  `libnx-v9.0.23` @ `4ccf7cb0d` (tag `sdk-release-v9023`): .NET **9.0.23** servicing merge + the runtime fixes
+  listed in that fork's `FORK_NOTES.md`, built here with `CONFIGURATION=Release LLVM=1 ./build_mono.sh` and
+  `CONFIGURATION=Release ./gather_sdk.sh`.
+- Contents: the staged layout of rel-3 with `Release` paths — ICU (`icudt77l.dat` 77.1), `System.Private.CoreLib.dll`
+  + Mono headers, 168 framework DLLs (Release, ~18.4 % smaller), `Mono.Linker/Release/net9.0`, native static libs,
+  Release `libmonosgen-2.0.a` (v9.0.23), zlib, and `linux.x64.Release/cross/linux-x64/libnx-arm64/` with
+  `mono-aot-cross` (Mono 9.0.23.0, **LLVM: yes(1900)**), `opt` + `llc` (LLVM 19.1.0), `libc++.so.1`, `libc++abi.so.1`.
+- Validation (details in `StardewMAPI-nx` `docs/research/mono-sdk-release.md`): drop-in for `stage_aot.sh` (rc=0 smoke);
+  hello-world AOT+link+NeXium boot vs rel-3: NRO 61,465,060 → 55,476,196 B (−9.74 %), ELF `.text` −13.3 %, AOT objects
+  −21.0 %; Release BCL framework DLLs −18.39 %; LLVM `--aot=llvm` on representative modules yields the same `.text`
+  reductions measured before (`System.Private.Xml` −19.4 %, `ContentReaders` −23.2 %). Real Switch hardware run is
+  still pending, and `stage_link.sh` needs `MONO_NX_CONFIG=Release` for the link paths.
 
 The upstream `managed/` demo programs, `notes/writeup*.md` (historical porting write-ups by exelix11), the DL shims
 and the SD-card layout are unchanged apart from the documentation notes listed above.
@@ -54,8 +76,9 @@ and the SD-card layout are unchanged apart from the documentation notes listed a
 - **Release builds** stage their SDK as `sdk_build-release/` and `mono-nx-sdk-linux-x64-release.zip`; `make` and
   `build_aot.sh` pick the configuration from the `CONFIGURATION` environment variable (default `Debug`).
 - **Runtime patches** are applied to the `dotnet_runtime` checkout (default `./dotnet_runtime`, created by
-  `git clone --depth=1 -b libnx https://github.com/exelix11/dotnet_runtime.git`). Re-running `build_mono.sh` is safe:
-  patches already applied are detected with `git apply --reverse --check`.
+  `git clone --depth=1 -b libnx https://github.com/exelix11/dotnet_runtime.git`, or branch `libnx-v9.0.23` from
+  `DreadLord025/dotnet_runtime`). Re-running `build_mono.sh` is safe: patches already applied (or already committed in
+  the checkout, as on `libnx-v9.0.23` which carries all four) are detected and skipped.
 
 ---
 
@@ -117,15 +140,19 @@ build `dotnet_runtime` `libnx` (`build_mono.sh`) → package SDK (`gather_sdk.sh
 | --- | --- | --- |
 | Runtime build: `Debug` (default) | `CONFIGURATION=Debug ./build_mono.sh` | Same paths and flags as upstream. |
 | Runtime build: `Release` | `CONFIGURATION=Release ./build_mono.sh`, then `CONFIGURATION=Release ./gather_sdk.sh` | Adds `-c Release` to every `build.sh` call and applies runtime patch 0001. Artifacts land in `artifacts/.../Release...`; SDK in `sdk_build-release/` / `mono-nx-sdk-linux-x64-release.zip`. |
+| LLVM AOT compiler | `LLVM=1` with `build_mono.sh` (e.g. `CONFIGURATION=Release LLVM=1 ./build_mono.sh`) | Builds `mono-aot-cross` with `MonoAOTEnableLLVM=true`, `Compiler=clang-19` (LLVM 19 from Microsoft's NuGet packages, restored by the offsets step). Needs `clang-19`, `lld-19` and `llvm` (`llvm-ar`) in the image (`Dockerfile` installs them). `gather_sdk.sh` stages `opt`, `llc`, `libc++.so.1`, `libc++abi.so.1` next to `mono-aot-cross`. |
 | Native binaries against a configuration | `CONFIGURATION=Release make` in `native/interpreter` / `native/aot`; `CONFIGURATION=Release ./build_aot.sh` | `CONFIGURATION` defaults to `Debug`. |
 | GitHub Actions | `workflow_dispatch` with input `configuration` = `Debug` or `Release` | Uploads `mono-nx-sdk-linux-x64*.zip` and `sd_files.zip`. |
 | Host: Docker container | `docker build . -t monobuild`; `docker run --rm -it -v $(pwd):/mono-nx monobuild` | Pinned toolchain (see `Dockerfile`). |
 | Host: manual Linux | devkitA64 (devkitPro), CMake >= 3.20, libclang, .NET 9 SDK | Same steps as `github_actions_build.sh`. |
 
-A full `CONFIGURATION=Release` build has not been run in this fork's CI; the Release paths are the ones produced by
-the dotnet build system (`libnx.arm64.Release`, `net9.0-libnx-Release-arm64`, `Mono.Linker/Release/net9.0`,
-`linux.x64.Release/cross/linux-x64/libnx-arm64`) and match those used by other mono-nx forks. The scripts, patches
-and C sources were checked statically (`bash -n`, `git apply --check`, cross `-fsyntax-only`); see "Known limitations".
+The Release + LLVM configuration was validated end to end while producing the
+[`sdk-release-v9023`](https://github.com/DreadLord025/mono-nx/releases/tag/sdk-release-v9023) SDK (Release + LLVM
+build from `libnx-v9.0.23`, hello NRO boot in NeXium, `stage_aot.sh` smoke, LLVM module AOT trials; see
+`StardewMAPI-nx` `docs/research/mono-sdk-release.md`). That build used `.NET SDK 9.0.121` (`global.json` of
+v9.0.23), `llvm`, `clang-19`, `lld-19` and installed the LLVM NuGet packages; it was done in a local build
+container, not in this fork's GitHub Actions workflow. The scripts, patches and C sources were also checked
+statically (`bash -n`, `git apply --check`, cross `-fsyntax-only`).
 
 ---
 
@@ -143,9 +170,10 @@ Inside the container (`github_actions_build.sh` runs the same steps):
 1. `source env.sh` — sets `ICU_NX_INSTALL_DIR`, `MONO_NX_ROOT` (`./dotnet_runtime`), `BUILT_SD_ROOT`.
 2. `cd icu && ./build_icu.sh` — build libicu for libnx (dependency of `dotnet_runtime`).
 3. `git clone --depth=1 -b libnx https://github.com/exelix11/dotnet_runtime.git` at the repo root
-   (or clone `DreadLord025/dotnet_runtime` `libnx` when you also want the fork's runtime notes).
-4. `CONFIGURATION=Release ./build_mono.sh` (or omit for Debug) — applies `patches/runtime/*`, builds Mono
-   interpreter+CoreLib+libs.native+libs.sfx, the AOT offsets and the host `mono-aot-cross`.
+   (or `-b libnx-v9.0.23 https://github.com/DreadLord025/dotnet_runtime.git` for the .NET 9.0.23 Release base with
+   all runtime fixes already committed).
+4. `CONFIGURATION=Release LLVM=1 ./build_mono.sh` (or omit for Debug / non-LLVM) — applies `patches/runtime/*`,
+   builds Mono interpreter+CoreLib+libs.native+libs.sfx, the AOT offsets and the host `mono-aot-cross`.
 5. `CONFIGURATION=Release ./gather_sdk.sh` — stage and zip the SDK (`sdk_build/` or `sdk_build-release/`).
 6. Build the examples and native binaries:
    - `cd managed && ./managed_build.sh`
@@ -153,8 +181,9 @@ Inside the container (`github_actions_build.sh` runs the same steps):
    - `cd native/aot && CONFIGURATION=Release ./build_aot.sh && CONFIGURATION=Release make -j4`
 7. `CONFIGURATION=Release ./copy_sd_files.sh` — assemble `sd_files.zip` (uses `sd_files/mono/` + built binaries).
 
-Prebuilt upstream SDK releases (`exelix11/mono-nx/releases`, e.g. `rel-3`) are built from upstream `master` only;
-they do not contain this fork's changes.
+Prebuilt SDK: the fork's Release + LLVM SDK is published as the [`sdk-release-v9023`](https://github.com/DreadLord025/mono-nx/releases/tag/sdk-release-v9023)
+release asset (see above). Upstream `exelix11/mono-nx/releases` (e.g. `rel-3`) are built from upstream `master`
+only and do not contain this fork's changes.
 
 ### SD card layout
 
@@ -211,14 +240,14 @@ The interpreter expects the runtime under `/mono/` at the SD root (cwd when hbme
 
 **Known limitations of this fork:**
 
-- No LLVM-enabled `mono-aot-cross` build step is included. LLVM AOT (`--aot=llvm`) requires building the host
-  cross-compiler with `/p:MonoAOTEnableLLVM=true /p:Compiler=clang-19` (plus `opt`/`llc` from LLVM 19 and
-  `libc++` shipped next to it); see JohnUzoka/terrabuilder-nx `scripts/release_bcl/build_llvm_cross.sh` and
-  `pixelomer/mono-nx` for working recipes. The target `libmonosgen-2.0.a` already provides the LLVM helper stubs.
-- `CONFIGURATION=Release` support has not been validated end-to-end by a full build in this fork (see "Supported
-  configurations"); treat the first Release build as experimental.
-- `mono-log-libnx.c` still logs to the current working directory (`.//mono.log` in the runtime patch target) unless
-  the runtime is patched further; this fork only fixes its `strftime` format.
+- LLVM AOT support is built with `LLVM=1` (`build_mono.sh` / `gather_sdk.sh` / `Dockerfile` / workflow); the
+  resulting compiler is validated at the SDK level (`sdk-release-v9023`): `mono-aot-cross --version` reports
+  `LLVM: yes(1900)` and `--aot=llvm` modules compile with the measured `.text` reductions. Linking LLVM sidecar
+  objects and booting them on hardware is exercised by the downstream LLVM pipeline work, not by this fork.
+- `CONFIGURATION=Release` / `LLVM=1` were validated for the Release SDK artifact (`sdk-release-v9023`, .NET 9.0.23
+  base) rather than in this fork's GitHub Actions CI; the workflow inputs (`configuration`, `llvm`) were not run there.
+- `mono-log-libnx.c` still logs to the current working directory (`.//mono.log`) unless changed further; this fork only
+  fixes its `strftime` format (patch 0002).
 - The upstream runtime fixes made by JohnUzoka (terrabuilder-nx: POSIX rename overwrite, `fchmod` ENOSYS, fake-mmap
   alignment, emulated TLS destructor semantics, AOT switch-table aliasing, interpreter unwind) are **not** carried
   as patches here; they belong in the `dotnet_runtime` fork. See `DreadLord025/dotnet_runtime` `FORK_NOTES.md`.

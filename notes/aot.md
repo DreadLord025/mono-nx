@@ -53,8 +53,9 @@ AOT homebrew needs the Mono static libraries **and** the host `mono-aot-cross` c
   automatically.
 - Release runtime builds (see `notes/build.md`) produce smaller framework DLLs and remove Debug assertions, which
   reduces both the metadata DLLs and the generated AOT objects.
-- LLVM AOT (`--aot=llvm`) needs a `mono-aot-cross` built with `/p:MonoAOTEnableLLVM=true /p:Compiler=clang-19`
-  and LLVM 19's `opt`/`llc` next to it; this fork does not build that compiler (see README "Known limitations").
+- LLVM AOT (`--aot=llvm`) needs a `mono-aot-cross` built with `LLVM=1` (`/p:MonoAOTEnableLLVM=true
+  /p:Compiler=clang-19`) and LLVM 19's `opt`/`llc`/`libc++` next to it; the fork builds and packages that compiler
+  (`build_mono.sh` `LLVM=1`, `gather_sdk.sh`) and ships it prebuilt in the `sdk-release-v9023` SDK release.
 
 ## How the AOT host starts
 
