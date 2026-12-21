@@ -1,0 +1,28 @@
+Adapted from JohnUzoka/dotnet_runtime branch terrabuilder-nx (a55de59b7, on top of exelix11 libnx 289cdaa5d2):
+System.Net.Sockets only references System.Console in Debug (see System.Net.Sockets.csproj),
+so the libnx socket engine must not call Console.WriteLine in Release builds.
+
+Applied automatically by build_mono.sh when CONFIGURATION=Release. To apply by hand from a
+dotnet_runtime (libnx) checkout: git apply <path-to>/patches/runtime/0001-release-build-sockets-console.patch
+
+diff --git a/src/libraries/System.Net.Sockets/src/System/Net/Sockets/SocketAsyncEngine.Libnx.cs b/src/libraries/System.Net.Sockets/src/System/Net/Sockets/SocketAsyncEngine.Libnx.cs
+--- a/src/libraries/System.Net.Sockets/src/System/Net/Sockets/SocketAsyncEngine.Libnx.cs
++++ b/src/libraries/System.Net.Sockets/src/System/Net/Sockets/SocketAsyncEngine.Libnx.cs
+@@ -19,10 +19,15 @@ namespace System.Net.Sockets
+ #else
+             1024;
+ #endif
+ 
++        // System.Console is referenced only in Debug (see System.Net.Sockets.csproj).
++#if DEBUG
+         private static bool Logging;
++#endif
+         private static void Log(string str)
+         {
++#if DEBUG
+             if (Logging)
+                 Console.WriteLine(str);
++#endif
+         }
+ 
+         // Socket continuations are dispatched to the ThreadPool from the event thread.

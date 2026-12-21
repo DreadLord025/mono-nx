@@ -13,27 +13,30 @@ if ! which dotnet >/dev/null 2>&1; then
     fi
 fi
 
+# dotnet build configuration of the mono runtime artifacts to use (Debug or Release).
+CONFIGURATION=${CONFIGURATION:-Debug}
+
 if [ -d output ]; then
     rm -rf output/
 fi
 
 echo Building the project...
-dotnet build managed/program.csproj 
+dotnet build managed/program.csproj
 
 echo Trimming the assemblies...
 
-ILLINK=$MONO_NX_ROOT/artifacts/bin/Mono.Linker/Debug/net9.0/illink.dll
+ILLINK=$MONO_NX_ROOT/artifacts/bin/Mono.Linker/$CONFIGURATION/net9.0/illink.dll
 ILLINK_CFG=$MONO_NX_ROOT/src/mono/System.Private.CoreLib/src/ILLink/ILLink.Descriptors.xml
 ILLINK_CFG1=$MONO_NX_ROOT/src/mono/System.Private.CoreLib/src/ILLink/ILLink.LinkAttributes.xml
 
-LIB_ROOT=$MONO_NX_ROOT/artifacts/bin/mono/libnx.arm64.Debug/
-FRAMEWORK_ROOT=$MONO_NX_ROOT/artifacts/bin/runtime/net9.0-libnx-Debug-arm64/
+LIB_ROOT=$MONO_NX_ROOT/artifacts/bin/mono/libnx.arm64.$CONFIGURATION/
+FRAMEWORK_ROOT=$MONO_NX_ROOT/artifacts/bin/runtime/net9.0-libnx-$CONFIGURATION-arm64/
 
 dotnet $ILLINK -x $ILLINK_CFG -x $ILLINK_CFG1 --feature System.Resources.UseSystemResourceKeys true -d $LIB_ROOT -d $FRAMEWORK_ROOT --trim-mode link -a managed/bin/Debug/net9.0/program.dll
 
 echo Mono AOT build...
 
-MONO_COMPILER=$MONO_NX_ROOT/artifacts/bin/mono/linux.x64.Debug/cross/linux-x64/libnx-arm64/mono-aot-cross
+MONO_COMPILER=$MONO_NX_ROOT/artifacts/bin/mono/linux.x64.$CONFIGURATION/cross/linux-x64/libnx-arm64/mono-aot-cross
 
 export PATH=$PATH:$DEVKITPRO/devkitA64/bin/
 

@@ -17,6 +17,9 @@ endif
 TOPDIR ?= $(CURDIR)
 include $(DEVKITPRO)/libnx/switch_rules
 
+# dotnet build configuration of the mono runtime artifacts to link (Debug or Release).
+CONFIGURATION ?= Debug
+
 #---------------------------------------------------------------------------------
 # TARGET is the name of the output
 # BUILD is the directory where object files & intermediate files will be placed
@@ -67,7 +70,7 @@ CFLAGS	:=	-g -Wall -O2 -ffunction-sections \
 			$(ARCH) $(DEFINES)
 
 CFLAGS	+=	$(INCLUDE) -D__SWITCH__ \
-			-I$(MONO_NX_ROOT)/artifacts/bin/mono/libnx.arm64.Debug/include/mono-2.0 \
+			-I$(MONO_NX_ROOT)/artifacts/bin/mono/libnx.arm64.$(CONFIGURATION)/include/mono-2.0 \
 			-I$(MONO_NX_ROOT)/src/mono/ \
 			-I$(ICU_NX_INSTALL_DIR)/include \
 			-DU_DISABLE_RENAMING=1 \
@@ -84,18 +87,18 @@ AOT_FILES := $(wildcard $(TOPDIR)/output/*.o)
 
 LIBS	:=  \
 			$(AOT_FILES) \
-			$(MONO_NX_ROOT)/artifacts/bin/native/net9.0-libnx-Debug-arm64/libSystem.IO.Compression.Native.a \
-  			$(MONO_NX_ROOT)/artifacts/bin/native/net9.0-libnx-Debug-arm64/libSystem.Globalization.Native.a \
-			$(MONO_NX_ROOT)/artifacts/bin/native/net9.0-libnx-Debug-arm64/libSystem.Native.a \
+			$(MONO_NX_ROOT)/artifacts/bin/native/net9.0-libnx-$(CONFIGURATION)-arm64/libSystem.IO.Compression.Native.a \
+  			$(MONO_NX_ROOT)/artifacts/bin/native/net9.0-libnx-$(CONFIGURATION)-arm64/libSystem.Globalization.Native.a \
+			$(MONO_NX_ROOT)/artifacts/bin/native/net9.0-libnx-$(CONFIGURATION)-arm64/libSystem.Native.a \
 			$(ICU_NX_INSTALL_DIR)/lib/libicui18n.a \
 			$(ICU_NX_INSTALL_DIR)/lib/libicuuc.a \
 			$(ICU_NX_INSTALL_DIR)/lib/libicudata.a \
-			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.Debug/out/lib/libmonosgen-2.0.a \
-			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.Debug/out/lib/libmono-component-debugger-stub-static.a \
-			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.Debug/out/lib/libmono-component-diagnostics_tracing-stub-static.a \
-			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.Debug/out/lib/libmono-component-hot_reload-stub-static.a \
-			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.Debug/out/lib/libmono-component-marshal-ilgen-static.a \
-			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.Debug/_deps/fetchzlibng-build/libz.a \
+			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.$(CONFIGURATION)/out/lib/libmonosgen-2.0.a \
+			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.$(CONFIGURATION)/out/lib/libmono-component-debugger-stub-static.a \
+			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.$(CONFIGURATION)/out/lib/libmono-component-diagnostics_tracing-stub-static.a \
+			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.$(CONFIGURATION)/out/lib/libmono-component-hot_reload-stub-static.a \
+			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.$(CONFIGURATION)/out/lib/libmono-component-marshal-ilgen-static.a \
+			$(MONO_NX_ROOT)/artifacts/obj/mono/libnx.arm64.$(CONFIGURATION)/_deps/fetchzlibng-build/libz.a \
 			-pthread -lnx -lm -lstdc++
 
 #---------------------------------------------------------------------------------

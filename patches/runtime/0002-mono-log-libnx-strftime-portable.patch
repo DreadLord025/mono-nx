@@ -1,0 +1,21 @@
+newlib's strftime does not support the POSIX/GNU %F and %T specifiers (MONO_STRFTIME_F / MONO_STRFTIME_T),
+so mono-log-libnx.c printed literal "%F %T" in the mono log file. Format with numeric specifiers instead.
+
+Applied automatically by build_mono.sh for every configuration. To apply by hand from a
+dotnet_runtime (libnx) checkout: git apply <path-to>/patches/runtime/0002-mono-log-libnx-strftime-portable.patch
+
+diff --git a/src/mono/mono/utils/mono-log-libnx.c b/src/mono/mono/utils/mono-log-libnx.c
+--- a/src/mono/mono/utils/mono-log-libnx.c
++++ b/src/mono/mono/utils/mono-log-libnx.c
+@@ -96,7 +96,10 @@
+ 	time(&t);
+ 	tod = localtime(&t);
+ 	pid = mono_process_current_pid ();
+-	strftime(logTime, sizeof(logTime), MONO_STRFTIME_F " " MONO_STRFTIME_T, tod);
++	/* newlib strftime lacks %F/%T; numeric specifiers work on newlib and glibc */
++	strftime(logTime, sizeof(logTime), "%Y-%m-%d %H:%M:%S", tod);
++	if (logTime[0] == '\0')
++		snprintf(logTime, sizeof(logTime), "%lld", (long long)t);
+ 
+ 	fprintf (logFile, "%s level[%c] mono[%d]: %s\n", logTime, mapLogFileLevel (level), pid, message);
+ 

@@ -1,7 +1,12 @@
 name: Build mono-nx
 
 on:
-  workflow_dispatch: 
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: 'dotnet build configuration (Debug or Release)'
+        required: false
+        default: Debug
 
 jobs:
   build:
@@ -13,15 +18,14 @@ jobs:
     - name: Clone dotnet_runtime fork
       run: git clone --depth=1 -b libnx https://github.com/exelix11/dotnet_runtime.git
     - name: Build via docker
-      run: docker run --rm --entrypoint /bin/bash -v $(pwd):/mono-nx monobuild ./github_actions_build.sh
+      run: docker run --rm --entrypoint /bin/bash -e CONFIGURATION=${{ github.event.inputs.configuration || 'Debug' }} -v $(pwd):/mono-nx monobuild ./github_actions_build.sh
     - name: Upload SDK artifact
       uses: actions/upload-artifact@v7.0.1
       with:
         archive: false
-        path: mono-nx-sdk-linux-x64.zip
+        path: mono-nx-sdk-linux-x64*.zip
     - name: Upload demo release
       uses: actions/upload-artifact@v7.0.1
       with:
         archive: false
         path: sd_files.zip
-      
