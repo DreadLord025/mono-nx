@@ -23,15 +23,24 @@ case "$CONFIGURATION" in
     *) echo "CONFIGURATION must be Debug or Release (got: $CONFIGURATION)" >&2; exit 1 ;;
 esac
 
+# LLVM=1 builds the host AOT cross-compiler with LLVM 19 (MonoAOTEnableLLVM=true, clang-19);
+# gather_sdk.sh then stages opt, llc and libc++.so.1/libc++abi.so.1 next to mono-aot-cross.
+# Needs clang-19, lld-19 and llvm (llvm-ar) in the image; the LLVM NuGet packages are restored
+# by the mono.aotcross offsets step.
+LLVM=${LLVM:-0}
+
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PATCH_DIR="$SCRIPT_DIR/patches/runtime"
 
+# Apply a runtime patch into the dotnet_runtime tree unless it is already applied or already part
+# of the checked-out commit (the libnx-v9.0.23 branch carries all four patches as commits).
 apply_runtime_patch() {
     local patch="$PATCH_DIR/$1"
     if git apply --reverse --check "$patch" 2>/dev/null; then
         return 0 # already applied
+    elif git apply --check "$patch" 2>/dev/null; then
+        git apply "$patch"
     fi
-    git apply "$patch"
 }
 
 pushd $MONO_NX_ROOT
@@ -42,9 +51,13 @@ if [ "$CONFIGURATION" = "Release" ]; then
     apply_runtime_patch 0001-release-build-sockets-console.patch
 fi
 
-# newlib's strftime lacks %F/%T, so mono's libnx log writer would print literal format
-# specifiers; use numeric strftime specifiers instead.
+# 0002: newlib strftime has no %F/%T, so mono's libnx log writer would print literal format
+#       specifiers; use numeric strftime specifiers instead.
+# 0003: cooperative suspend + managed allocator (sgen critical region / LLVM dmb ishst).
+# 0004: AOT module assembly references resolve in the ALC that loaded the assembly.
 apply_runtime_patch 0002-mono-log-libnx-strftime-portable.patch
+apply_runtime_patch 0003-sgen-llvm-coop-managed-allocator.patch
+apply_runtime_patch 0004-aot-alc-resolve.patch
 
 # Debug (upstream default) or Release. Release builds the runtime, BCL/framework, ILLink and the
 # host AOT cross-compiler with -c Release (NDEBUG, optimized managed IL, smaller framework DLLs).
@@ -58,13 +71,19 @@ export ROOTFS_DIR=$DEVKITPRO
 
 echo building target AOT offsets
 
+# This step also restores the LLVM 19 NuGet packages (Mono LLVM Sdk/Tools) into
+# artifacts/obj/mono/libnx.arm64.$CONFIGURATION/llvm/x64 for the LLVM cross-compiler build.
 ./build.sh -c "$CONFIGURATION" -s mono.aotcross /p:MonoGenerateOffsetsOSGroups=libnx
 
 echo building host AOT cross-compiler
 
 # Force the build system to use the host toolchain
 export ROOTFS_DIR=
-./build.sh -c "$CONFIGURATION" -s mono /p:AotHostArchitecture=x64 /p:AotHostOS=linux /p:MonoCrossAOTTargetOS=libnx /p:SkipMonoCrossJitConfigure=true /p:BuildMonoAOTCrossCompilerOnly=true /p:BuildMonoAOTCrossCompiler=true
+if [ "$LLVM" = "1" ]; then
+    ./build.sh -c "$CONFIGURATION" -s mono /p:AotHostArchitecture=x64 /p:AotHostOS=linux /p:MonoCrossAOTTargetOS=libnx /p:SkipMonoCrossJitConfigure=true /p:BuildMonoAOTCrossCompilerOnly=true /p:MonoAOTEnableLLVM=true /p:Compiler=clang-19
+else
+    ./build.sh -c "$CONFIGURATION" -s mono /p:AotHostArchitecture=x64 /p:AotHostOS=linux /p:MonoCrossAOTTargetOS=libnx /p:SkipMonoCrossJitConfigure=true /p:BuildMonoAOTCrossCompilerOnly=true /p:BuildMonoAOTCrossCompiler=true
+fi
 
 # If everything went well, copy the output libraries to the sd output folder
 popd

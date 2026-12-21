@@ -7,6 +7,10 @@ on:
         description: 'dotnet build configuration (Debug or Release)'
         required: false
         default: Debug
+      llvm:
+        description: 'Build the host AOT cross-compiler with LLVM (1) or without (0)'
+        required: false
+        default: '0'
 
 jobs:
   build:
@@ -18,7 +22,7 @@ jobs:
     - name: Clone dotnet_runtime fork
       run: git clone --depth=1 -b libnx https://github.com/exelix11/dotnet_runtime.git
     - name: Build via docker
-      run: docker run --rm --entrypoint /bin/bash -e CONFIGURATION=${{ github.event.inputs.configuration || 'Debug' }} -v $(pwd):/mono-nx monobuild ./github_actions_build.sh
+      run: docker run --rm --entrypoint /bin/bash -e CONFIGURATION=${{ github.event.inputs.configuration || 'Debug' }} -e LLVM=${{ github.event.inputs.llvm || '0' }} -v $(pwd):/mono-nx monobuild ./github_actions_build.sh
     - name: Upload SDK artifact
       uses: actions/upload-artifact@v7.0.1
       with:

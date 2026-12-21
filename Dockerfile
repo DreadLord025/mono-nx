@@ -41,8 +41,10 @@ RUN wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh && \
     ./dotnet-install.sh --channel 9.0 && \
     rm dotnet-install.sh
 
-# More dependencies not present in the dka64 image
-RUN sudo apt install -y clang libclang-dev
+# More dependencies not present in the dka64 image. clang-19/lld-19/llvm are needed by the LLVM
+# AOT cross-compiler build (LLVM=1: MonoAOTEnableLLVM=true, Compiler=clang-19); clang/libclang-dev
+# for the offsets tool.
+RUN sudo apt install -y clang libclang-dev clang-19 lld-19 llvm
 
 # Needed by the offset_tool script
 RUN sudo ln -sf "$(find /usr/lib -name 'libclang.so' -print -quit)" /usr/local/lib/libclang.so

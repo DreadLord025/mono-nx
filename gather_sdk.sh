@@ -148,6 +148,33 @@ for file_name in "${ILLINK_FILES[@]}"; do
     copy_file "$ILLINK_DIR/$file_name" "$SDK_STAGE/dotnet_runtime/src/mono/System.Private.CoreLib/src/ILLink/$file_name"
 done
 
+# LLVM-enabled host AOT compiler (LLVM=1 build): opt, llc and the libc++ runtime libraries must be
+# readable from the directory that holds mono-aot-cross (mono-aot-cross runs them from llvm-path=).
+AOT_STAGE_DIR="$SDK_STAGE/dotnet_runtime/artifacts/bin/mono/linux.x64.$CONFIGURATION/cross/linux-x64/libnx-arm64"
+LLVM_OBJ_DIR="$MONO_NX_ROOT/artifacts/obj/mono/libnx.arm64.$CONFIGURATION/llvm/x64"
+if [ -f "$AOT_STAGE_DIR/mono-aot-cross" ]; then
+    chmod +x "$AOT_STAGE_DIR/mono-aot-cross"
+    # Host debug symbols are not needed by the SDK (rel-3 shipped them; Release drops them).
+    rm -f "$AOT_STAGE_DIR/mono-aot-cross.dbg"
+    for tool in opt llc; do
+        if [ ! -f "$AOT_STAGE_DIR/$tool" ] && [ -f "$LLVM_OBJ_DIR/bin/$tool" ]; then
+            copy_file "$LLVM_OBJ_DIR/bin/$tool" "$AOT_STAGE_DIR/$tool"
+        fi
+    done
+    for lib in libc++.so.1 libc++abi.so.1; do
+        if [ ! -f "$AOT_STAGE_DIR/$lib" ] && [ -f "$LLVM_OBJ_DIR/lib/$lib" ]; then
+            copy_file "$LLVM_OBJ_DIR/lib/$lib" "$AOT_STAGE_DIR/$lib"
+        fi
+    done
+    if [ -f "$AOT_STAGE_DIR/opt" ] && [ -f "$AOT_STAGE_DIR/llc" ]; then
+        chmod +x "$AOT_STAGE_DIR/opt" "$AOT_STAGE_DIR/llc"
+    fi
+    aot_version=$(LD_LIBRARY_PATH="$AOT_STAGE_DIR" "$AOT_STAGE_DIR/mono-aot-cross" --version 2>/dev/null || true)
+    if ! printf '%s\n' "$aot_version" | grep -Eq 'LLVM: +yes'; then
+        echo "WARNING: mono-aot-cross in $AOT_STAGE_DIR was built without LLVM (set LLVM=1 with build_mono.sh)" >&2
+    fi
+fi
+
 echo "Creating SDK archive..."
 (
     cd "$SDK_STAGE"
