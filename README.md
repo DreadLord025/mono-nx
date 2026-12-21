@@ -12,8 +12,11 @@
 
 - [`DreadLord025/dotnet_runtime`](https://github.com/DreadLord025/dotnet_runtime) — fork of
   [exelix11/dotnet_runtime](https://github.com/exelix11/dotnet_runtime), the `libnx` branch of
-  [dotnet/runtime](https://github.com/dotnet/runtime). The runtime patches in `patches/runtime/` below apply to its
-  `libnx` branch; fork notes live in `FORK_NOTES.md` on the `fork-docs` branch.
+  [dotnet/runtime](https://github.com/dotnet/runtime). Branches: `libnx` (upstream, unchanged), `libnx-v9.0.23`
+  (Release + .NET 9.0.23 servicing, tag `sdk-release-v9023`), `libnx-net10` (.NET 10 LTS on upstream `v10.0.16`,
+  tag `sdk-release-net10`) and `fork-docs` (`FORK_NOTES.md`). The runtime patches in `patches/runtime/` below apply
+  to its `libnx` / `libnx-v9.0.23` .NET 9 trees; the `.NET 10` branch has its own build recipe inside it
+  (`libnx-net10/`).
 - [`DreadLord025/StardewMAPI-nx`](https://github.com/DreadLord025/StardewMAPI-nx) — the project these changes come
   from (offline Mono/LLVM AOT baker and launcher for a .NET game). See its `docs/FORKS.md` for the full fork list.
 
@@ -56,6 +59,32 @@ A prebuilt **Release + LLVM** SDK made from this fork is attached to the GitHub 
   −21.0 %; Release BCL framework DLLs −18.39 %; LLVM `--aot=llvm` on representative modules yields the same `.text`
   reductions measured before (`System.Private.Xml` −19.4 %, `ContentReaders` −23.2 %). Real Switch hardware run is
   still pending, and `stage_link.sh` needs `MONO_NX_CONFIG=Release` for the link paths.
+
+### Release SDK `sdk-release-net10` (.NET 10 LTS)
+
+A prebuilt **.NET 10 LTS** Release + LLVM SDK is attached to the GitHub release
+[`DreadLord025/mono-nx` `sdk-release-net10`](https://github.com/DreadLord025/mono-nx/releases/tag/sdk-release-net10):
+
+- Assets: `mono-nx-sdk-net10-linux-x64-release.tar.gz` (127,659,627 B, SHA-256
+  `b38c0abfaf1c79211c74188ccee32bc3ba4596a8c949c25c44c10c1257f24830`) and `SHA256SUMS`.
+- Source: [`DreadLord025/dotnet_runtime`](https://github.com/DreadLord025/dotnet_runtime) branch `libnx-net10` @
+  `3d5179750` (annotated tag `sdk-release-net10`), the libnx port rebased onto upstream **.NET 10 `v10.0.16`**
+  (`e90aefe1c`): merge of the 9.0.3-era port, 7 terrabuilder-nx runtime fixes, cooperative-suspend allocator +
+  `strftime` fixes, .NET 10 portability/build/boot fixes (`System.Net.Sockets` 10.0 changes, minipal host/target
+  split, `mono.proj` libclang/offsets, ILLink XML layout, `assembly.c` `assemblies_path` fallback for the early AOT
+  dependency load). Built with the `libnx-net10/` recipe inside that branch (Docker + `clang-19 lld-19
+  libclang-19-dev llvm-19` + .NET SDK 10.0.115), not with the .NET 9 `build_mono.sh` in this branch.
+- Contents: rel-3 layout with `net10.0` / `Release` paths — ICU 77.1, `System.Private.CoreLib.dll` (4,983,296 B) +
+  Mono headers, 171 framework DLLs (16,640,512 B), `Mono.Linker/Release/net10.0/illink.dll`, native static libs
+  (including separate `libbrotlienc.a`, `libbrotlidec.a`, `libbrotlicommon.a`, `libz.a`), `libmonosgen-2.0.a`
+  (50,941,294 B) and `linux.x64.Release/cross/linux-x64/libnx-arm64/` with LLVM-enabled `mono-aot-cross`
+  (Mono 10.0.16.0, `LLVM: yes(1900)`), `opt` + `llc` (LLVM 19.1), `libc++`.
+- Validation (details in `StardewMAPI-nx` `docs/research/mono-dotnet10-port.md`): `net10.0` hello NRO (56,337,892 B)
+  boots in NeXium 0.1.0 and prints `Runtime: 10.0.16`; the existing `patch-bcl` applies to the .NET 10 Release
+  `System.Private.Xml.dll` (`Applied, verified=True`); LLVM `--aot=llvm` compiles `hello.dll` (`Compiled: 1320/1320`,
+  object `.text` −44.5 % vs plain). **Not yet validated:** full Stardew/SMAPI/ModContent ILLink → AOT → link → NRO
+  build and NeXium boot on .NET 10, real Switch hardware, interpreter/JIT, ILLink Release on game roots, LLVM
+  sidecar link/boot, custom-ALC (`mono-aot-alc-resolve` is reverted on `libnx-net10`).
 
 The upstream `managed/` demo programs, `notes/writeup*.md` (historical porting write-ups by exelix11), the DL shims
 and the SD-card layout are unchanged apart from the documentation notes listed above.
