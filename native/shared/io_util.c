@@ -228,6 +228,10 @@ int io_stdio_to_file(const char* filename)
     if (!file_log_handle)
         return -1;
 
+    // Unbuffered: the libnx exit path (svcExitProcess / __libnx_exit), abort() and mono's
+    // g_error() do not flush stdio streams, so a default-buffered log loses its last block.
+    (void)setvbuf(file_log_handle, NULL, _IONBF, 0);
+
     fprintf(file_log_handle, "--- starting log ---\n");
 
     if (redirect_newlib_io(file_log_write) < 0)
@@ -245,13 +249,31 @@ void io_debugf(const char *fmt, ...)
     char buffer[512];
     va_list args;
     va_start(args, fmt);
-    vsnprintf(buffer, sizeof(buffer), fmt, args);
+    int needed = vsnprintf(buffer, sizeof(buffer), fmt, args);
     va_end(args);
 
-    if (!isSvcRedirect)
-        svcOutputDebugString(buffer, strlen(buffer));
+    // Mono log messages (in particular exception stack traces) routinely exceed 512 bytes.
+    // Grow to fit rather than truncating when the message does not fit in the stack buffer.
+    char *large = NULL;
+    const char *out = buffer;
+    if (needed >= (int)sizeof(buffer))
+    {
+        large = malloc((size_t)needed + 1);
+        if (large)
+        {
+            va_start(args, fmt);
+            vsnprintf(large, (size_t)needed + 1, fmt, args);
+            va_end(args);
+            out = large;
+        }
+    }
 
-    printf("%s\n", buffer);
+    if (!isSvcRedirect)
+        svcOutputDebugString(out, strlen(out));
+
+    printf("%s\n", out);
+
+    free(large);
 }
 
 char* io_strdup(const char* str)
