@@ -1,5 +1,6 @@
 #include "core.h"
 #include "dl_shim.h"
+#include "log_path.h"
 #include <unistd.h>
 #include <pthread.h>
 
@@ -281,7 +282,16 @@ bool application_initialize(const char* configFile)
 
     if (g_config.file_io_redirect)
     {
-        if (io_stdio_to_file(g_config.file_io_redirect) < 0)
+        // file_io_redirect may contain strftime tokens (see log_path.h), expand them once at start-up.
+        char log_path[LOG_PATH_MAX];
+        if (log_path_resolve(g_config.file_io_redirect, time(NULL), log_path, sizeof(log_path)) < 0)
+        {
+            io_debugf("Failed to expand file_io_redirect path: %s", g_config.file_io_redirect);
+            fatal_error("Failed to expand file_io_redirect path");
+            return false;
+        }
+
+        if (io_stdio_to_file(log_path) < 0)
         {
             fatal_error("Failed to redirect stdio to file");
             return false;
