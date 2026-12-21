@@ -1,4 +1,4 @@
-# mono-nx (DreadLord025 fork)
+# mono-nx
 
 > **Fork of [exelix11/mono-nx](https://github.com/exelix11/mono-nx)** — an unofficial port of the Mono runtime to the
 > Nintendo Switch homebrew toolchain (devkitA64 + libnx). It runs .NET 9 applications and games through the Mono
