@@ -1,33 +1,43 @@
-# Environment
+# dotnet_runtime build subsets (interpreter)
 
-Cross compilation requires the rootfs dir. We simulate that with the devkitpro path
+Cross-compiling the runtime requires `ROOTFS_DIR=$DEVKITPRO` (see `notes/writeup.md`).
 
-```
+`build_mono.sh` runs the aggregate subset in one go, in the configuration selected by `CONFIGURATION`
+(`Debug` default, or `Release`):
+
+```sh
 export ROOTFS_DIR=$DEVKITPRO
+./build.sh -c "$CONFIGURATION" --subset mono.runtime+mono.corelib+libs.native+libs.sfx --cross -a arm64 --os libnx
 ```
 
-# Building
+The same subsets, one by one, in the order the port was brought up:
 
-## Interpreter
-
-This is more or less the order i used during the port development.
-
-First i ported the actual mono runtime
-```
-./build.sh --subset Mono.Runtime --cross -a arm64 --os libnx
-```
-
-Then the corelib, this is enough to get the runtime to load something but it will fail without the native libs
-```
-./build.sh --subset mono.corelib --cross -a arm64 --os libnx
+```sh
+# 1. mono runtime (libmonosgen, interpreter, etc.)
+./build.sh -c "$CONFIGURATION" --subset Mono.Runtime --cross -a arm64 --os libnx
+# 2. corelib: enough to load an assembly, fails without the native libs below
+./build.sh -c "$CONFIGURATION" --subset mono.corelib --cross -a arm64 --os libnx
+# 3. native support libraries (System.Native, System.Globalization.Native, ...)
+./build.sh -c "$CONFIGURATION" --subset libs.native --cross -a arm64 --os libnx
+# 4. the rest of the framework (libs.sfx)
+./build.sh -c "$CONFIGURATION" --subset libs.sfx --cross -a arm64 --os libnx
 ```
 
-With the native libraries in place it's possible to actually run simple apps
-```
-./build.sh --subset libs.native --cross -a arm64 --os libnx
+A single library (absolute path required):
+
+```sh
+./build.sh -c "$CONFIGURATION" --cross -a arm64 --os libnx --projects $MONO_NX_ROOT/src/libraries/System.Security.Cryptography/System.Security.Cryptography.sln
 ```
 
-At this point building the rest of the framework should work fine
+Target-side AOT offsets and the host AOT cross-compiler:
+
+```sh
+# offsets header with the Switch toolchain
+ROOTFS_DIR=$DEVKITPRO ./build.sh -c "$CONFIGURATION" -s mono.aotcross /p:MonoGenerateOffsetsOSGroups=libnx
+# host x64 mono-aot-cross (empty ROOTFS_DIR selects the host toolchain)
+ROOTFS_DIR= ./build.sh -c "$CONFIGURATION" -s mono \
+  /p:AotHostArchitecture=x64 /p:AotHostOS=linux /p:MonoCrossAOTTargetOS=libnx \
+  /p:SkipMonoCrossJitConfigure=true /p:BuildMonoAOTCrossCompilerOnly=true /p:BuildMonoAOTCrossCompiler=true
 ```
-./build.sh --subset libs.sfx --cross -a arm64 --os libnx
-```
+
+Outputs land under `artifacts/` in the configuration-suffixed directories listed in `notes/build.md`.

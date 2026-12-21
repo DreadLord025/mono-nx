@@ -1,5 +1,10 @@
 # Porting mono to the switch homebrew toolchain
 
+> **Historical upstream write-up.** This is exelix11's original porting write-up (2025), kept for technical
+> context on how the port works. File layout, paths (`dotnet_runtime/artifacts/...Debug`), build flags and numbers
+> describe the original state; see `README.md` and `notes/build.md` / `notes/launcher.md` for the current fork
+> changes and build flow.
+
 Something that I wanted to try for long time now was attempting to run C# on my modded switch.
 
 Languages like lua, javascript, python and more recently web assembly have portable implementations that can be ran on embedded systems with minimal requirements. Other languages like Java and C# often have heavier requirements and are considered harder to port, but how hard exactly? 

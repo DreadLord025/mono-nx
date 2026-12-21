@@ -2,7 +2,7 @@
 
 ## cimgui
 
-This is imgui v1.89.6 and compatbile cimgui which are quite old.
+This is imgui v1.89.6 and compatible cimgui which are quite old.
 I made minor changes to the SDL2 backend to make touch work properly. Button inputs seem to use wrong mappings.
 
 ## ini

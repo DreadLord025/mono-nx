@@ -1,5 +1,10 @@
 # Porting mono to the switch homebrew toolchain - Part 2
 
+> **Historical upstream write-up.** This is exelix11's original porting write-up (2025), kept for technical
+> context on how the port works. File layout, paths (`dotnet_runtime/artifacts/...Debug`), build flags and numbers
+> describe the original state; see `README.md` and `notes/build.md` / `notes/launcher.md` for the current fork
+> changes and build flow.
+
 Last year I worked on porting Mono to the Switch and wrote a lengthy blog post about many of the issues I ran into. While the port did technically work, it still bugged me that it was not running any "real" program. If you haven't read Part 1 of this write-up, you can find it [here](https://github.com/exelix11/mono-nx/blob/master/notes/writeup.md).
 
 After some thought and consultation with friends, I decided to try to port a real game using mono-nx to prove that it is actually usable. The whole process surfaced several issues that I had not encountered in the demo programs included with the project and greatly helped improve the maturity of the port, this is what I will be writing about in this second part of the write-up.
