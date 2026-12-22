@@ -24,7 +24,7 @@
 
 ## What this fork adds
 
-Everything is on the `switch-improvements` branch (the fork's `master` points to the same commit). Each item is a
+Everything is on `master` (the fork's default branch). Each item is a
 separate commit, so any subset can be cherry-picked or proposed upstream.
 
 | Area | Files | Change | Why |
@@ -57,8 +57,13 @@ A prebuilt **Release + LLVM** SDK made from this fork is attached to the GitHub 
 - Validation (details in `StardewMAPI-nx` `docs/research/mono-sdk-release.md`): drop-in for `stage_aot.sh` (rc=0 smoke);
   hello-world AOT+link+NeXium boot vs rel-3: NRO 61,465,060 → 55,476,196 B (−9.74 %), ELF `.text` −13.3 %, AOT objects
   −21.0 %; Release BCL framework DLLs −18.39 %; LLVM `--aot=llvm` on representative modules yields the same `.text`
-  reductions measured before (`System.Private.Xml` −19.4 %, `ContentReaders` −23.2 %). Real Switch hardware run is
-  still pending, and `stage_link.sh` needs `MONO_NX_CONFIG=Release` for the link paths.
+  reductions measured before (`System.Private.Xml` −19.4 %, `ContentReaders` −23.2 %). **Validated on real Switch V2**
+  in `StardewMAPI-nx`: default Release SDK toolchain (auto-detected, `MONO_NX_CONFIG=auto`), full 82-module Stardew
+  Valley 1.6.15 + SMAPI 4.5.2 LLVM AOT + Mono AOT dedup build links cleanly (AOT `.text` 60.2 MB vs 102.4 MB
+  standard = −41 %, ELF `.text` −37 %, NRO 144.7 MB vs 202.1 MB, CALL26 headroom 62.5 MiB vs 20.8 MiB) and boots in
+  NeXium (60 Hz, `Loaded 1 mods`) and on hardware: first load 15 s / reload 10.5 s / save ~0.7 s, 60 FPS in farm
+  vegetation with the mod loaded (see `StardewMAPI-nx` `docs/research/save-format-implementation.md` and
+  `docs/FORKS.md`).
 
 ### Release SDK `sdk-release-net10` (.NET 10 LTS)
 
@@ -271,8 +276,9 @@ The interpreter expects the runtime under `/mono/` at the SD root (cwd when hbme
 
 - LLVM AOT support is built with `LLVM=1` (`build_mono.sh` / `gather_sdk.sh` / `Dockerfile` / workflow); the
   resulting compiler is validated at the SDK level (`sdk-release-v9023`): `mono-aot-cross --version` reports
-  `LLVM: yes(1900)` and `--aot=llvm` modules compile with the measured `.text` reductions. Linking LLVM sidecar
-  objects and booting them on hardware is exercised by the downstream LLVM pipeline work, not by this fork.
+  `LLVM: yes(1900)` and `--aot=llvm` modules compile with the measured `.text` reductions. Full-game LLVM AOT +
+  Mono AOT dedup sidecar linking and booting (including JSON save/load, generics and exceptions) is validated on
+  real Switch V2 by `StardewMAPI-nx` (82 modules + `aot-instances.dll`).
 - `CONFIGURATION=Release` / `LLVM=1` were validated for the Release SDK artifact (`sdk-release-v9023`, .NET 9.0.23
   base) rather than in this fork's GitHub Actions CI; the workflow inputs (`configuration`, `llvm`) were not run there.
 - `mono-log-libnx.c` still logs to the current working directory (`.//mono.log`) unless changed further; this fork only
