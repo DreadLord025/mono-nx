@@ -19,8 +19,8 @@ jobs:
     - uses: actions/checkout@v4
     - name: Build the Docker image
       run: docker build . --file Dockerfile --tag monobuild
-    - name: Clone dotnet_runtime fork
-      run: git clone --depth=1 -b libnx https://github.com/exelix11/dotnet_runtime.git
+    - name: Clone dotnet_runtime fork (default branch = .NET 10 LTS line)
+      run: git clone --depth=1 -b libnx https://github.com/DreadLord025/dotnet_runtime.git
     - name: Build via docker
       run: docker run --rm --entrypoint /bin/bash -e CONFIGURATION=${{ github.event.inputs.configuration || 'Debug' }} -e LLVM=${{ github.event.inputs.llvm || '0' }} -v $(pwd):/mono-nx monobuild ./github_actions_build.sh
     - name: Upload SDK artifact

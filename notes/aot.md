@@ -7,11 +7,14 @@ AOT homebrew needs the Mono static libraries **and** the host `mono-aot-cross` c
 
 `native/aot/build_aot.sh` automates steps 1–4 for the example in `native/aot/`:
 
-1. **Build the C# project** (`.NET 9` app/library): `dotnet build managed/program.csproj`.
+1. **Build the C# project** (`.NET 10` app/library by default; the legacy demos in `managed/` are still `net9.0`):
+   `dotnet build managed/program.csproj`.
 2. **Trim** the assemblies with ILLink from the runtime tree
-   (`artifacts/bin/Mono.Linker/$(CONFIGURATION)/net9.0/illink.dll`) using the CoreLib
-   `ILLink.Descriptors.xml` / `ILLink.LinkAttributes.xml` configs and `--trim-mode link`, with the SDK BCL +
-   framework directories as search paths. Output goes to `output/`.
+   (`artifacts/bin/Mono.Linker/$(CONFIGURATION)/$TFM/illink.dll`, `$TFM` = `net10.0` for the default .NET 10
+   `dotnet_runtime` line, `net9.0` for legacy checkouts) using the CoreLib ILLink configs and `--trim-mode link`,
+   with the SDK BCL + framework directories as search paths. Output goes to `output/`. On .NET 10 pass the three
+   inputs: `mono/.../ILLink.Descriptors.xml`, `libraries/.../ILLink.Descriptors.Shared.xml`,
+   `libraries/.../ILLink.LinkAttributes.Shared.xml` (the old `ILLink.LinkAttributes.xml` no longer exists).
 3. **Compile with `mono-aot-cross`** (`artifacts/bin/mono/linux.x64.$(CONFIGURATION)/cross/linux-x64/libnx-arm64/`),
    once per DLL:
 
@@ -55,7 +58,8 @@ AOT homebrew needs the Mono static libraries **and** the host `mono-aot-cross` c
   reduces both the metadata DLLs and the generated AOT objects.
 - LLVM AOT (`--aot=llvm`) needs a `mono-aot-cross` built with `LLVM=1` (`/p:MonoAOTEnableLLVM=true
   /p:Compiler=clang-19`) and LLVM 19's `opt`/`llc`/`libc++` next to it; the fork builds and packages that compiler
-  (`build_mono.sh` `LLVM=1`, `gather_sdk.sh`) and ships it prebuilt in the `sdk-release-v9023` SDK release.
+  (`build_mono.sh` `LLVM=1`, `gather_sdk.sh`) and ships it prebuilt in the current `sdk-release-net10` (.NET 10 LTS)
+  release (the legacy `sdk-release-v9023` release was retired/removed).
 
 ## How the AOT host starts
 

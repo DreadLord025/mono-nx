@@ -103,24 +103,47 @@ copy_static_libs() {
 require_env ICU_NX_INSTALL_DIR
 require_env MONO_NX_ROOT
 
+# The default dotnet_runtime line is .NET 10 (net10.0); legacy .NET 9 checkouts still build net9.0.
+# Auto-detect from the build output, or set SDK_TFM=net10.0|net9.0 explicitly.
+if [ -z "${SDK_TFM:-}" ]; then
+    if [ -d "$MONO_NX_ROOT/artifacts/bin/runtime/net10.0-libnx-$CONFIGURATION-arm64" ]; then
+        SDK_TFM=net10.0
+    else
+        SDK_TFM=net9.0
+    fi
+fi
+case "$SDK_TFM" in
+    net9.0|net10.0) ;;
+    *) echo "SDK_TFM must be net9.0 or net10.0 (got: $SDK_TFM)" >&2; exit 1 ;;
+esac
+
 ICU_INCLUDE_DIR="$ICU_NX_INSTALL_DIR/include"
 ICU_LIB_DIR="$ICU_NX_INSTALL_DIR/lib"
 ICU_DATA_FILE="$ICU_NX_INSTALL_DIR/share/icu/77.1/icudt77l.dat"
 
 MONO_DLL_DIR="$MONO_NX_ROOT/artifacts/bin/mono/libnx.arm64.$CONFIGURATION"
 MONO_INCLUDE_DIR="$MONO_DLL_DIR/include/mono-2.0"
-RUNTIME_DLL_DIR="$MONO_NX_ROOT/artifacts/bin/runtime/net9.0-libnx-$CONFIGURATION-arm64"
-NATIVE_LIB_DIR="$MONO_NX_ROOT/artifacts/bin/native/net9.0-libnx-$CONFIGURATION-arm64"
+RUNTIME_DLL_DIR="$MONO_NX_ROOT/artifacts/bin/runtime/$SDK_TFM-libnx-$CONFIGURATION-arm64"
+NATIVE_LIB_DIR="$MONO_NX_ROOT/artifacts/bin/native/$SDK_TFM-libnx-$CONFIGURATION-arm64"
 MONO_LIB_DIR="$MONO_NX_ROOT/artifacts/obj/mono/libnx.arm64.$CONFIGURATION/out/lib"
 ZLIB_DIR="$MONO_NX_ROOT/artifacts/obj/mono/libnx.arm64.$CONFIGURATION/_deps/fetchzlibng-build"
-LINKER_DIR="$MONO_NX_ROOT/artifacts/bin/Mono.Linker/$CONFIGURATION/net9.0"
+LINKER_DIR="$MONO_NX_ROOT/artifacts/bin/Mono.Linker/$CONFIGURATION/$SDK_TFM"
 AOT_CROSS_DIR="$MONO_NX_ROOT/artifacts/bin/mono/linux.x64.$CONFIGURATION/cross/linux-x64/libnx-arm64"
-ILLINK_DIR="$MONO_NX_ROOT/src/mono/System.Private.CoreLib/src/ILLink"
 
-ILLINK_FILES=(
-    ILLink.Descriptors.xml
-    ILLink.LinkAttributes.xml
-)
+# Paths relative to src/. net9.0 has ILLink.Descriptors.xml + ILLink.LinkAttributes.xml under mono;
+# net10.0 has ILLink.Descriptors.xml under mono plus the two shared XMLs under libraries.
+if [ "$SDK_TFM" = "net10.0" ]; then
+    ILLINK_FILES=(
+        mono/System.Private.CoreLib/src/ILLink/ILLink.Descriptors.xml
+        libraries/System.Private.CoreLib/src/ILLink/ILLink.Descriptors.Shared.xml
+        libraries/System.Private.CoreLib/src/ILLink/ILLink.LinkAttributes.Shared.xml
+    )
+else
+    ILLINK_FILES=(
+        mono/System.Private.CoreLib/src/ILLink/ILLink.Descriptors.xml
+        mono/System.Private.CoreLib/src/ILLink/ILLink.LinkAttributes.xml
+    )
+fi
 
 echo "Preparing SDK staging tree..."
 rm -rf "$SDK_STAGE"
@@ -136,16 +159,16 @@ copy_file "$ICU_DATA_FILE" "$SDK_STAGE/icu/libnx/share/icu/77.1/icudt77l.dat"
 echo "Collecting Mono runtime payload..."
 copy_dir "$MONO_INCLUDE_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/mono/libnx.arm64.$CONFIGURATION/include/mono-2.0"
 copy_dlls "$MONO_DLL_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/mono/libnx.arm64.$CONFIGURATION"
-copy_dlls "$RUNTIME_DLL_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/runtime/net9.0-libnx-$CONFIGURATION-arm64"
-copy_dir "$LINKER_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/Mono.Linker/$CONFIGURATION/net9.0"
+copy_dlls "$RUNTIME_DLL_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/runtime/$SDK_TFM-libnx-$CONFIGURATION-arm64"
+copy_dir "$LINKER_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/Mono.Linker/$CONFIGURATION/$SDK_TFM"
 copy_dir "$AOT_CROSS_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/mono/linux.x64.$CONFIGURATION/cross/linux-x64/libnx-arm64"
-copy_static_libs "$NATIVE_LIB_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/native/net9.0-libnx-$CONFIGURATION-arm64"
+copy_static_libs "$NATIVE_LIB_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/bin/native/$SDK_TFM-libnx-$CONFIGURATION-arm64"
 copy_static_libs "$MONO_LIB_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/obj/mono/libnx.arm64.$CONFIGURATION/out/lib"
 copy_static_libs "$ZLIB_DIR" "$SDK_STAGE/dotnet_runtime/artifacts/obj/mono/libnx.arm64.$CONFIGURATION/_deps/fetchzlibng-build"
 
-echo "Collecting ILLink configuration..."
-for file_name in "${ILLINK_FILES[@]}"; do
-    copy_file "$ILLINK_DIR/$file_name" "$SDK_STAGE/dotnet_runtime/src/mono/System.Private.CoreLib/src/ILLink/$file_name"
+echo "Collecting ILLink configuration ($SDK_TFM)..."
+for rel_path in "${ILLINK_FILES[@]}"; do
+    copy_file "$MONO_NX_ROOT/src/$rel_path" "$SDK_STAGE/dotnet_runtime/src/$rel_path"
 done
 
 # LLVM-enabled host AOT compiler (LLVM=1 build): opt, llc and the libc++ runtime libraries must be

@@ -35,9 +35,11 @@ RUN sudo apt purge cmake -y && \
     rm cmake-3.22.1-linux-x86_64.sh && \
     sudo ln -s /opt/cmake/bin/* /usr/local/bin/
 
-# Install dotnet 9.0 which is not present in the apt repositories for this distro
+# Install .NET 10 (default: the dotnet_runtime libnx branch is the .NET 10 LTS line) and .NET 9 (legacy
+# net9.0 / v9023 builds), neither is present in the apt repositories for this distro
 RUN wget https://dot.net/v1/dotnet-install.sh -O dotnet-install.sh && \
     chmod +x dotnet-install.sh && \
+    ./dotnet-install.sh --channel 10.0 && \
     ./dotnet-install.sh --channel 9.0 && \
     rm dotnet-install.sh
 
